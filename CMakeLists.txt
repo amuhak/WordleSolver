@@ -13,6 +13,7 @@ add_executable(WordleSolver main.cpp)
 
 # Link them to your solver executable
 target_link_libraries(WordleSolver PRIVATE
+        Threads::Threads
         nlohmann_json::nlohmann_json
         unofficial::uwebsockets::uwebsockets
         ${OpenCV_LIBS}
