@@ -2,7 +2,6 @@
 
 #include <chrono>
 #include <iostream>
-#include <limits>
 #include <optional>
 #include <print>
 
@@ -44,7 +43,6 @@ uint8_t Benchmark::getServerFeedback(std::string_view guess, std::string_view an
 }
 
 void Benchmark::runSingleTargetBenchmark(std::string_view target_word) {
-    WordleSolver                     solver;
     std::optional<WordleSolverState> state    = std::nullopt;
     std::optional<uint8_t>           feedback = std::nullopt;
     bool                             solved   = false;
@@ -54,13 +52,13 @@ void Benchmark::runSingleTargetBenchmark(std::string_view target_word) {
         const auto guess_start = std::chrono::high_resolution_clock::now();
 
         // Pass the state via move semantics to avoid copying the vector.
-        state                = solver.makeGuess(std::move(state), feedback);
+        state                = WordleSolver::makeGuess(std::move(state), feedback);
         const auto guess_end = std::chrono::high_resolution_clock::now();
 
         stats.total_guess_us += std::chrono::duration_cast<std::chrono::microseconds>(guess_end - guess_start).count();
         stats.total_guesses++;
 
-        std::string_view guess = state->guess;
+        std::string_view guess = wordList[state->guessIndex];
 
         if (guess == target_word) {
             solved = true;
@@ -82,12 +80,14 @@ void Benchmark::runSingleTargetBenchmark(std::string_view target_word) {
 }
 
 const BenchmarkStats &Benchmark::run() {
-    stats                      = BenchmarkStats{};
-    const auto benchmark_start = std::chrono::high_resolution_clock::now();
-    const size_t benchmark_targets = (wordList.size() < 100) ? wordList.size() : 100;
+    stats                          = BenchmarkStats{};
+    const auto   benchmark_start   = std::chrono::high_resolution_clock::now();
+    const size_t benchmark_targets = wordList.size();
 
     for (size_t i = 0; i < benchmark_targets; ++i) {
-        // std::println("\rRunning benchmark: {} / {}", i + 1, benchmark_targets);
+        if (i % 100 == 0) {
+            std::println("\rRunning benchmark: {} / {}", i + 1, benchmark_targets);
+        }
         runSingleTargetBenchmark(wordList[i]);
     }
     const auto benchmark_end = std::chrono::high_resolution_clock::now();

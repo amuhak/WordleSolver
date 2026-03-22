@@ -12,6 +12,7 @@ find_package(OpenMP REQUIRED)
 
 add_executable(WordleSolver main.cpp
         WordleSolver.cpp
+        WordListLoader.cpp
         Benchmark.cpp
 )
 

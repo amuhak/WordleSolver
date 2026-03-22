@@ -5,8 +5,11 @@
 #ifndef WORDLESOLVER_WORDLISTLOADER_H
 #define WORDLESOLVER_WORDLISTLOADER_H
 #include <array>
+#include <chrono>
 #include <iostream>
 #include <string_view>
+
+class WordleSolver;
 
 // C++ 26 feature, embed the word list directly into the binary at compile time
 constexpr const char file_data[] = {
@@ -63,9 +66,12 @@ consteval std::array<std::string_view, N> parse_words(std::string_view data) {
 }
 
 // Count the number of words in the embedded data at compile time
-constexpr std::size_t NUM_WORDS = count_words(file_data);
+constexpr std::size_t WORD_COUNT = count_words(file_data);
 // Parse the embedded data into an array of string views at compile time
-constexpr auto wordList = parse_words<NUM_WORDS>(file_data);
+constexpr auto wordList = parse_words<WORD_COUNT>(file_data);
 
+inline std::array<uint8_t, WORD_COUNT * WORD_COUNT> feedbackMatrix;
+
+void initializeFeedbackCache();
 
 #endif // WORDLESOLVER_WORDLISTLOADER_H

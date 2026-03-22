@@ -5,6 +5,13 @@
 #include "WordleSolver.h"
 #include "WordListLoader.h"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numeric>
+
+static_assert(WORD_COUNT <= std::numeric_limits<uint16_t>::max(), "NUM_WORDS exceeds uint16_t capacity");
+
 uint8_t WordleSolver::encodeFeedback(const std::tuple<Feedback, Feedback, Feedback, Feedback, Feedback> &feedback) {
     constexpr std::array<uint16_t, 5> p3 = {1, 3, 9, 27, 81};
     return (static_cast<uint16_t>(std::get<0>(feedback)) * p3[0]) +
@@ -15,34 +22,39 @@ uint8_t WordleSolver::encodeFeedback(const std::tuple<Feedback, Feedback, Feedba
 }
 WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> stateIn,
                                           const std::optional<uint8_t>     feedback) {
+    std::call_once(cacheInitFlag, &initializeFeedbackCache);
+
     WordleSolverState state;
     if (stateIn.has_value()) {
         state = std::move(stateIn.value());
     } else {
-        state.possibleWords = std::vector<std::string_view>(wordList.begin(), wordList.end());
+        state.possibleWords.resize(wordList.size());
+        std::iota(state.possibleWords.begin(), state.possibleWords.end(), static_cast<uint16_t>(0));
     }
 
     if (state.possibleWords.empty()) {
         throw std::runtime_error("No possible words left to guess.");
     }
 
-    auto &lastGuess = state.guess;
+    auto &lastGuessIndex = state.guessIndex;
 
     if (feedback.has_value()) {
         filter(feedback.value(), state);
     }
     // End Game
     if (state.possibleWords.size() <= 2) {
-        lastGuess = state.possibleWords[0];
+        lastGuessIndex = state.possibleWords[0];
         return state;
     }
 
-    std::vector<float> entropy(wordList.size(), 0);
-    #pragma omp parallel for
-    for (size_t i = 0; i < wordList.size(); ++i) {
+    std::array<float, WORD_COUNT> entropy{};
+
+#pragma omp parallel for
+    for (size_t i = 0; i < WORD_COUNT; ++i) {
         std::array<uint16_t, 243> bucketCounts{}; // 3^5 possible feedback combinations
-        for (const auto &answer: state.possibleWords) {
-            bucketCounts[calculateBucket(answer, wordList[i])]++;
+        const size_t              rowOffset = i * WORD_COUNT;
+        for (const uint16_t answerIdx: state.possibleWords) {
+            bucketCounts[feedbackMatrix[rowOffset + answerIdx]]++;
         }
         float thisEntropy = 0;
         for (const auto &count: bucketCounts) {
@@ -58,16 +70,17 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
     float  maxEntropy     = -1.0f;
     bool   bestIsPossible = false;
 
-    for (size_t i = 0; i < wordList.size(); ++i) {
+    for (size_t i = 0; i < WORD_COUNT; ++i) {
+        const auto candidateIdx = static_cast<uint16_t>(i);
         if (entropy[i] > maxEntropy) {
             bestIndex  = i;
             maxEntropy = entropy[i];
             // Check if this new best word is an actual candidate
-            bestIsPossible = std::ranges::find(state.possibleWords, wordList[i]) != state.possibleWords.end();
+            bestIsPossible = std::ranges::find(state.possibleWords, candidateIdx) != state.possibleWords.end();
 
         } else if (entropy[i] == maxEntropy && !bestIsPossible) {
             // If it's a tie, heavily prefer a word that could actually be the answer
-            if (std::ranges::find(state.possibleWords, wordList[i]) != state.possibleWords.end()) {
+            if (std::ranges::find(state.possibleWords, candidateIdx) != state.possibleWords.end()) {
                 bestIndex      = i;
                 bestIsPossible = true;
             }
@@ -75,18 +88,17 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
     }
 
 
-    lastGuess = wordList[bestIndex];
+    lastGuessIndex = static_cast<uint16_t>(bestIndex);
     return state;
 }
 
 void WordleSolver::filter(const uint8_t feedback, WordleSolverState &state) {
     std::erase_if(state.possibleWords,
-                  [&](std::string_view word) { return !matchesFeedback(word, state.guess, feedback); });
+                  [&](const uint16_t wordIndex) { return !matchesFeedback(wordIndex, state.guessIndex, feedback); });
 }
 
-inline bool WordleSolver::matchesFeedback(std::string_view word, std::string_view guess, const uint16_t feedback) {
-    uint16_t calculatedFeedback = calculateBucket(word, guess);
-    return calculatedFeedback == feedback;
+inline bool WordleSolver::matchesFeedback(const uint16_t wordIndex, const uint16_t guessIndex, const uint8_t feedback) {
+    return feedbackMatrix[guessIndex * WORD_COUNT + wordIndex] == feedback;
 }
 
 uint8_t WordleSolver::calculateBucket(std::string_view answer, std::string_view guess) {
