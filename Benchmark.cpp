@@ -94,7 +94,7 @@ const BenchmarkStats &Benchmark::run() {
     stats                      = BenchmarkStats{};
     const auto benchmark_start = std::chrono::high_resolution_clock::now();
 
-    for (size_t i = 0; i < 150; ++i) {
+    for (size_t i = 0; i < words.size(); ++i) {
         std::println("\rRunning benchmark: {} / {}", i + 1, words.size());
         const std::string target_word = words[i];
         runSingleTargetBenchmark(target_word);
