@@ -65,7 +65,7 @@ consteval std::array<std::string_view, N> parse_words(std::string_view data) {
 // Count the number of words in the embedded data at compile time
 constexpr std::size_t NUM_WORDS = count_words(file_data);
 // Parse the embedded data into an array of string views at compile time
-constexpr auto word_list = parse_words<NUM_WORDS>(file_data);
+constexpr auto wordList = parse_words<NUM_WORDS>(file_data);
 
 
 #endif // WORDLESOLVER_WORDLISTLOADER_H
