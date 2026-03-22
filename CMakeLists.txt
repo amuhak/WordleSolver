@@ -9,7 +9,8 @@ find_package(unofficial-uwebsockets CONFIG REQUIRED)
 find_package(OpenCV REQUIRED COMPONENTS core imgproc videoio)
 find_package(Threads REQUIRED)
 
-add_executable(WordleSolver main.cpp)
+add_executable(WordleSolver main.cpp
+        WordleSolver.cpp)
 
 target_link_libraries(WordleSolver PRIVATE
         Threads::Threads
