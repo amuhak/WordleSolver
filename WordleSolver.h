@@ -11,6 +11,7 @@
 #include <mutex>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <unordered_map>
 #include <vector>
@@ -19,8 +20,8 @@
 enum Feedback { Absent = 0, Present = 1, Correct = 2 };
 
 struct WordleSolverState {
-    std::vector<std::string> possibleWords;
-    std::string              guess;
+    std::vector<std::string_view> possibleWords;
+    std::string_view              guess;
 };
 
 class WordleSolver {
@@ -62,7 +63,7 @@ private:
      * @param feedback The encoded feedback for the guess. Generated from the encodeFeedback function
      * @return True if the candidate word matches the feedback for the given guess, false otherwise.
      */
-    static bool matchesFeedback(const std::string &word, const std::string &guess, uint16_t feedback);
+    static bool matchesFeedback(std::string_view word, std::string_view guess, uint16_t feedback);
 
     /**
      * Calculates the feedback for a given guess against the correct answer, encoding it as a number from 0 to 242 (3^5
@@ -71,7 +72,7 @@ private:
      * @param guess The guess we want to calculate the feedback for.
      * @return A number from 0 to 242 (3^5 - 1) representing the feedback for the guess against the answer.
      */
-    static uint8_t calculateBucket(const std::string &answer, const std::string_view &guess);
+    static uint8_t calculateBucket(std::string_view answer, std::string_view guess);
 };
 
 

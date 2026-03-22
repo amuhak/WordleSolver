@@ -19,8 +19,7 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
     if (stateIn.has_value()) {
         state = std::move(stateIn.value());
     } else {
-        std::vector<std::string> tempPossibleWords(wordList.begin(), wordList.end());
-        state.possibleWords = std::move(tempPossibleWords);
+        state.possibleWords = std::vector<std::string_view>(wordList.begin(), wordList.end());
     }
 
     if (state.possibleWords.empty()) {
@@ -82,15 +81,15 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
 
 void WordleSolver::filter(const uint8_t feedback, WordleSolverState &state) {
     std::erase_if(state.possibleWords,
-                  [&](const std::string &word) { return !matchesFeedback(word, state.guess, feedback); });
+                  [&](std::string_view word) { return !matchesFeedback(word, state.guess, feedback); });
 }
 
-inline bool WordleSolver::matchesFeedback(const std::string &word, const std::string &guess, const uint16_t feedback) {
+inline bool WordleSolver::matchesFeedback(std::string_view word, std::string_view guess, const uint16_t feedback) {
     uint16_t calculatedFeedback = calculateBucket(word, guess);
     return calculatedFeedback == feedback;
 }
 
-uint8_t WordleSolver::calculateBucket(const std::string &answer, const std::string_view &guess) {
+uint8_t WordleSolver::calculateBucket(std::string_view answer, std::string_view guess) {
     uint8_t                 bucket = 0;
     std::array<uint8_t, 26> answerCount{};
     std::array<uint8_t, 5>  feedback{};
