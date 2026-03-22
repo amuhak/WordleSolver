@@ -4,6 +4,12 @@
   "dependencies": [
     "nlohmann-json",
     "uwebsockets",
-    "opencv4"
+    {
+      "name": "opencv4",
+      "default-features": false,
+      "features": [
+        "ffmpeg"
+      ]
+    }
   ]
 }

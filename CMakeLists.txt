@@ -4,18 +4,18 @@ project(WordleSolver)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Find packages built by vcpkg
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(unofficial-uwebsockets CONFIG REQUIRED)
-find_package(OpenCV REQUIRED)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc videoio)
+find_package(Threads REQUIRED)
 
 add_executable(WordleSolver main.cpp)
 
-# Link them to your solver executable
 target_link_libraries(WordleSolver PRIVATE
         Threads::Threads
         nlohmann_json::nlohmann_json
         unofficial::uwebsockets::uwebsockets
-        ${OpenCV_LIBS}
+        opencv_core
+        opencv_imgproc
+        opencv_videoio
 )
-
