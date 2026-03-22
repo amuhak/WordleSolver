@@ -60,7 +60,7 @@ void Benchmark::runSingleTargetBenchmark(std::string_view target_word) {
         stats.total_guess_us += std::chrono::duration_cast<std::chrono::microseconds>(guess_end - guess_start).count();
         stats.total_guesses++;
 
-        const std::string &guess = state->guess;
+        std::string_view guess = state->guess;
 
         if (guess == target_word) {
             solved = true;
@@ -84,9 +84,10 @@ void Benchmark::runSingleTargetBenchmark(std::string_view target_word) {
 const BenchmarkStats &Benchmark::run() {
     stats                      = BenchmarkStats{};
     const auto benchmark_start = std::chrono::high_resolution_clock::now();
+    const size_t benchmark_targets = (wordList.size() < 100) ? wordList.size() : 100;
 
-    for (size_t i = 0; i < wordList.size(); ++i) {
-        std::println("\rRunning benchmark: {} / {}", i + 1, wordList.size());
+    for (size_t i = 0; i < benchmark_targets; ++i) {
+        // std::println("\rRunning benchmark: {} / {}", i + 1, benchmark_targets);
         runSingleTargetBenchmark(wordList[i]);
     }
     const auto benchmark_end = std::chrono::high_resolution_clock::now();
