@@ -40,12 +40,12 @@ public:
     /**
      * Generates the next guess based on the feedback received for the last guess. If feedback is provided, it filters
      * the list of possible words accordingly before generating the next guess.
-     * @param state The current state of the solver, which includes the list of possible words and the last guess made.
+     * @param stateIn The current state of the solver, which includes the list of possible words and the last guess made.
      * (OPTIONAL)
      * @param feedback The encoded feedback for the last guess. (OPTIONAL)
      * @return The next guess to make based on the feedback received for the last guess.
      */
-    WordleSolverState makeGuess(std::optional<WordleSolverState> stateIn  = std::nullopt,
+    static WordleSolverState makeGuess(std::optional<WordleSolverState> stateIn  = std::nullopt,
                                 std::optional<uint8_t>           feedback = std::nullopt);
 
 private:
