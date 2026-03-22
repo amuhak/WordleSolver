@@ -11,7 +11,8 @@ find_package(Threads REQUIRED)
 find_package(OpenMP REQUIRED)
 
 add_executable(WordleSolver main.cpp
-        WordleSolver.cpp)
+        WordleSolver.cpp
+        Benchmark.cpp)
 
 target_link_libraries(WordleSolver PRIVATE
         Threads::Threads
