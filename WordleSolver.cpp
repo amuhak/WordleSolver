@@ -27,7 +27,7 @@ std::string WordleSolver::makeGuess(const uint16_t feedback) {
     }
 
     std::vector<float> entropy(wordList.size(), 0);
-#pragma omp parallel for
+//#pragma omp parallel for
     for (size_t i = 0; i < wordList.size(); ++i) {
         std::array<uint16_t, 243> bucketCounts{}; // 3^5 possible feedback combinations
         for (const auto &answer: possibleWords) {

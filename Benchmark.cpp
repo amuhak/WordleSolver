@@ -1,8 +1,8 @@
 #include "Benchmark.h"
 
 #include <chrono>
-#include <iomanip>
 #include <iostream>
+#include <print>
 #include <limits>
 
 #include "WordleSolver.h"
@@ -10,8 +10,7 @@
 Benchmark::Benchmark(const std::vector<std::string> &words) : words(words) {
 }
 
-Benchmark::Benchmark(std::ifstream &wordFile)
-{
+Benchmark::Benchmark(std::ifstream &wordFile) {
     if (!wordFile.is_open()) {
         throw std::runtime_error("Could not open word file.");
     }
@@ -49,8 +48,8 @@ uint16_t Benchmark::getServerFeedback(const std::string &guess, const std::strin
     }
 
     // Pack into Base-3
-    uint16_t feedback = 0;
-    int      p3[5]    = {1, 3, 9, 27, 81};
+    uint16_t                          feedback = 0;
+    constexpr std::array<uint16_t, 5> p3{1, 3, 9, 27, 81};
     for (int i = 0; i < 5; ++i) {
         feedback += states[i] * p3[i];
     }
@@ -94,13 +93,16 @@ void Benchmark::runSingleTargetBenchmark(const std::string &target_word) {
 const BenchmarkStats &Benchmark::run() {
     stats                      = BenchmarkStats{};
     const auto benchmark_start = std::chrono::high_resolution_clock::now();
-    for (const auto &target_word: words) {
+
+    for (size_t i = 0; i < 150; ++i) {
+        std::println("\rRunning benchmark: {} / {}", i + 1, words.size());
+        const std::string target_word = words[i];
         runSingleTargetBenchmark(target_word);
     }
     const auto benchmark_end = std::chrono::high_resolution_clock::now();
 
-    auto safe_divide = [](double numerator, double denominator, double scale = 1.0) {
-        return denominator == 0 ? 0.0 : (numerator / denominator) * scale;
+    auto safe_divide = [](const size_t numerator, const size_t denominator, const double scale = 1.0) {
+        return denominator == 0 ? 0.0 : (static_cast<double>(numerator) / static_cast<double>(denominator)) * scale;
     };
 
     const double solve_rate         = safe_divide(stats.solved_games, stats.total_games, 100.0);
@@ -112,22 +114,22 @@ const BenchmarkStats &Benchmark::run() {
     const auto total_wall_seconds =
             std::chrono::duration_cast<std::chrono::duration<double>>(benchmark_end - benchmark_start).count();
 
-    std::printf("\n[BENCHMARK] Full word-list results\n");
-    std::printf("--------------------------------------------------\n");
-    std::printf("Total targets tested:           %zu\n", stats.total_games);
-    std::printf("Solved: %zu | Failed: %zu | Solve rate: %.2f%%\n", stats.solved_games, stats.failed_games, solve_rate);
-    std::printf("Average guesses (solved only):  %.2f\n", avg_guesses_solved);
-    std::printf("Average guesses (all games):    %.2f\n", avg_guesses_all);
-    std::printf("Average compute time per guess: %.2f ms\n", avg_guess_ms);
-    std::printf("Average total time per game:    %.2f ms\n", avg_game_ms);
-    std::printf("Total benchmark wall time:      %.2f s\n", total_wall_seconds);
-    std::printf("Solved on attempt [1..6]: ");
+    std::println("[BENCHMARK] Full word-list results");
+    std::println("--------------------------------------------------");
+    std::println("Total targets tested:           {}", stats.total_games);
+    std::println("Solved: {} | Failed: {} | Solve rate: {:.2f}%", stats.solved_games, stats.failed_games, solve_rate);
+    std::println("Average guesses (solved only):  {:.2f}", avg_guesses_solved);
+    std::println("Average guesses (all games):    {:.2f}", avg_guesses_all);
+    std::println("Average compute time per guess: {:.2f} ms", avg_guess_ms);
+    std::println("Average total time per game:    {:.2f} ms", avg_game_ms);
+    std::println("Total benchmark wall time:      {:.2f} s", total_wall_seconds);
+    std::print("Solved on attempt [1..6]: ");
     for (int attempt = 1; attempt <= 6; ++attempt) {
-        std::printf("%zu", stats.solved_on_attempt[attempt]);
+        std::print("{}", stats.solved_on_attempt[attempt]);
         if (attempt < 6) {
-            std::printf(", ");
+            std::print(", ");
         }
     }
-    std::printf("\n");
+    std::println();
     return stats;
 }
