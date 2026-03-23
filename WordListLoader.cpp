@@ -3,22 +3,20 @@
 //
 
 #include "WordListLoader.h"
-#include "WordleSolver.h"
 
-#include <chrono>
-#include <iostream>
-
-void initializeFeedbackCache() {
-    auto startTime = std::chrono::high_resolution_clock::now();
+std::array<uint8_t, WORD_COUNT * WORD_COUNT> initializeFeedbackCache() {
+    auto                                         start = std::chrono::high_resolution_clock::now();
+    std::array<uint8_t, WORD_COUNT * WORD_COUNT> feedbackMatrixTemp{};
 #pragma omp parallel for
     for (size_t guessIdx = 0; guessIdx < WORD_COUNT; ++guessIdx) {
         const size_t rowOffset = guessIdx * WORD_COUNT;
         for (size_t answerIdx = 0; answerIdx < WORD_COUNT; ++answerIdx) {
-            feedbackMatrix[rowOffset + answerIdx] = WordleSolver::calculateBucket(wordList[answerIdx], wordList[guessIdx]);
+            feedbackMatrixTemp[rowOffset + answerIdx] =
+                    calculateBucketForCache(wordList[answerIdx], wordList[guessIdx]);
         }
     }
-    auto       endTime  = std::chrono::high_resolution_clock::now();
-    const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime).count();
-    std::cout << "Feedback cache initialized in " << duration << " millis." << std::endl;
+    auto end      = std::chrono::high_resolution_clock::now();
+    auto timeInMS = std::chrono::duration_cast<std::chrono::milliseconds>(end - start);
+    std::cout << "Feedback cache initialized in " << timeInMS.count() << " ms" << std::endl;
+    return feedbackMatrixTemp;
 }
-

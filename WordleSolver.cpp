@@ -22,8 +22,6 @@ uint8_t WordleSolver::encodeFeedback(const std::tuple<Feedback, Feedback, Feedba
 }
 WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> stateIn,
                                           const std::optional<uint8_t>     feedback) {
-    std::call_once(cacheInitFlag, &initializeFeedbackCache);
-
     WordleSolverState state;
     if (stateIn.has_value()) {
         state = std::move(stateIn.value());
@@ -101,7 +99,7 @@ inline bool WordleSolver::matchesFeedback(const uint16_t wordIndex, const uint16
     return feedbackMatrix[guessIndex * WORD_COUNT + wordIndex] == feedback;
 }
 
-uint8_t WordleSolver::calculateBucket(std::string_view answer, std::string_view guess) {
+constexpr uint8_t WordleSolver::calculateBucket(std::string_view answer, std::string_view guess) {
     uint8_t                 bucket = 0;
     std::array<uint8_t, 26> answerCount{};
     std::array<uint8_t, 5>  feedback{};

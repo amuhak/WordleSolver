@@ -6,6 +6,7 @@
 #define WORDLESOLVER_WORDLISTLOADER_H
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <iostream>
 #include <string_view>
 
@@ -68,10 +69,44 @@ consteval std::array<std::string_view, N> parse_words(std::string_view data) {
 // Count the number of words in the embedded data at compile time
 constexpr std::size_t WORD_COUNT = count_words(file_data);
 // Parse the embedded data into an array of string views at compile time
-constexpr auto wordList = parse_words<WORD_COUNT>(file_data);
+constexpr auto    wordList = parse_words<WORD_COUNT>(file_data);
 
-inline std::array<uint8_t, WORD_COUNT * WORD_COUNT> feedbackMatrix;
+constexpr uint8_t calculateBucketForCache(const std::string_view answer, const std::string_view guess) {
+    uint8_t                 bucket = 0;
+    std::array<uint8_t, 26> answerCount{};
+    std::array<uint8_t, 5>  feedback{};
 
-void initializeFeedbackCache();
+    for (const char ch: answer) {
+        answerCount[ch - 'a']++;
+    }
+
+    for (uint8_t i = 0; i < 5; ++i) {
+        if (guess[i] == answer[i]) {
+            feedback[i] = 2;
+            answerCount[guess[i] - 'a']--;
+        }
+    }
+
+    for (uint8_t i = 0; i < 5; ++i) {
+        if (feedback[i] == 2) {
+            continue;
+        }
+        if (answerCount[guess[i] - 'a'] > 0) {
+            feedback[i] = 1;
+            answerCount[guess[i] - 'a']--;
+        }
+    }
+
+    constexpr std::array<uint8_t, 5> powersOfThree = {1, 3, 9, 27, 81};
+    for (uint8_t i = 0; i < 5; ++i) {
+        bucket += feedback[i] * powersOfThree[i];
+    }
+
+    return bucket;
+}
+
+std::array<uint8_t, WORD_COUNT * WORD_COUNT> initializeFeedbackCache();
+
+inline std::array<uint8_t, WORD_COUNT * WORD_COUNT> feedbackMatrix = initializeFeedbackCache();
 
 #endif // WORDLESOLVER_WORDLISTLOADER_H

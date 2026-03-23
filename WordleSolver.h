@@ -21,9 +21,6 @@ struct WordleSolverState {
 };
 
 class WordleSolver {
-private:
-    inline static std::once_flag cacheInitFlag;
-
 public:
     /**
      * Encodes the feedback for a Wordle guess into a compact 8-bit integer.
@@ -50,7 +47,7 @@ public:
      * @param guess The guess we want to calculate the feedback for.
      * @return A number from 0 to 242 (3^5 - 1) representing the feedback for the guess against the answer.
      */
-    static uint8_t calculateBucket(std::string_view answer, std::string_view guess);
+    static constexpr uint8_t calculateBucket(std::string_view answer, std::string_view guess);
 
 private:
     /**
