@@ -39,6 +39,7 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
     if (feedback.has_value()) {
         filter(feedback.value(), state);
     }
+
     // End Game
     if (state.possibleWords.size() <= 2) {
         lastGuessIndex = state.possibleWords[0];
@@ -47,22 +48,52 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
 
     std::array<float, WORD_COUNT> entropy{};
 
-#pragma omp parallel for
-    for (size_t i = 0; i < WORD_COUNT; ++i) {
-        std::array<uint16_t, 243> bucketCounts{}; // 3^5 possible feedback combinations
-        const size_t              rowOffset = i * WORD_COUNT;
-        for (const uint16_t answerIdx: state.possibleWords) {
-            bucketCounts[feedbackMatrix[rowOffset + answerIdx]]++;
+    // --- THE OPTIMIZED ENTROPY ENGINE ---
+#pragma omp parallel for schedule(dynamic)
+    for (size_t g = 0; g < WORD_COUNT; ++g) {
+        // Tiny 486-byte allocation. Sits entirely in the ultra-fast L1 cache.
+        uint16_t bucketCounts[243] = {0};
+
+        // Hardware Prefetcher Heaven: Moving forward through a contiguous row
+        const uint8_t* guessRow = &feedbackMatrix[g * WORD_COUNT];
+
+        const size_t numWords = state.possibleWords.size();
+        const uint16_t* words = state.possibleWords.data();
+        size_t w = 0;
+
+        // 4-Way Loop Unroll: Break the dependency chain so the CPU issues 4 parallel memory fetches
+        for (; w + 3 < numWords; w += 4) {
+            uint16_t a0 = words[w];
+            uint16_t a1 = words[w + 1];
+            uint16_t a2 = words[w + 2];
+            uint16_t a3 = words[w + 3];
+
+            uint8_t f0 = guessRow[a0];
+            uint8_t f1 = guessRow[a1];
+            uint8_t f2 = guessRow[a2];
+            uint8_t f3 = guessRow[a3];
+
+            bucketCounts[f0]++;
+            bucketCounts[f1]++;
+            bucketCounts[f2]++;
+            bucketCounts[f3]++;
         }
+
+        // Clean up any remaining words (if numWords isn't perfectly divisible by 4)
+        for (; w < numWords; ++w) {
+            bucketCounts[guessRow[words[w]]]++;
+        }
+
         float thisEntropy = 0;
-        for (const auto &count: bucketCounts) {
-            if (count > 0) {
-                const float p = static_cast<float>(count) / static_cast<float>(state.possibleWords.size());
+        for (size_t b = 0; b < 243; ++b) {
+            if (bucketCounts[b] > 0) {
+                const float p = static_cast<float>(bucketCounts[b]) / static_cast<float>(numWords);
                 thisEntropy -= p * std::log2(p);
             }
         }
-        entropy[i] = thisEntropy;
+        entropy[g] = thisEntropy;
     }
+    // ------------------------------------
 
     size_t bestIndex      = 0;
     float  maxEntropy     = -1.0f;
@@ -73,6 +104,7 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
         if (entropy[i] > maxEntropy) {
             bestIndex  = i;
             maxEntropy = entropy[i];
+
             // Check if this new best word is an actual candidate
             bestIsPossible = std::ranges::find(state.possibleWords, candidateIdx) != state.possibleWords.end();
 
@@ -84,7 +116,6 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
             }
         }
     }
-
 
     lastGuessIndex = static_cast<uint16_t>(bestIndex);
     return state;
