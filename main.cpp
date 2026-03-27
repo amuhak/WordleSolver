@@ -63,6 +63,7 @@ const std::string DASHBOARD_HTML = R"html(
     <script>
         let dataWs = null;
         let isScanning = false;
+        const wsProtocol = (location.protocol === 'https:') ? 'wss' : 'ws';
 
         function toggleScan() {
             if(dataWs && dataWs.readyState === WebSocket.OPEN) {
@@ -76,7 +77,7 @@ const std::string DASHBOARD_HTML = R"html(
         }
 
         function connectData() {
-            dataWs = new WebSocket('ws://' + location.host + '/stream');
+            dataWs = new WebSocket(wsProtocol + '://' + location.host + '/stream');
             dataWs.onmessage = (event) => {
                 const data = JSON.parse(event.data);
                 if(data.status) document.getElementById('status').innerText = data.status;
@@ -98,7 +99,7 @@ const std::string DASHBOARD_HTML = R"html(
         }
 
         function connectCamera() {
-            const camWs = new WebSocket('ws://' + location.host + '/camera');
+            const camWs = new WebSocket(wsProtocol + '://' + location.host + '/camera');
             camWs.binaryType = 'blob';
             let lastUrl;
 
@@ -387,7 +388,7 @@ void visionLoop() {
 
         // Stream to UI
         cv::resize(frame, frame, cv::Size(320, 240));
-        cv::imencode(".jpg", frame, jpegBuffer, {cv::IMWRITE_JPEG_QUALITY, 30});
+        cv::imencode(".jpg", frame, jpegBuffer, {cv::IMWRITE_JPEG_QUALITY, 50});
 
         if (jpegBuffer.empty()) continue;
         std::string payload(jpegBuffer.begin(), jpegBuffer.end());
