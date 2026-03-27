@@ -1,7 +1,9 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdlib>
 #include <cmath>
+#include <fstream>
 #include <iostream>
 #include <limits>
 #include <mutex>
@@ -30,12 +32,75 @@ std::atomic<double> rotationDegVal{0.0};
 std::atomic<int>    cropTopVal{0};
 std::atomic<int>    cropBottomVal{0};
 std::atomic<int>    cropLeftVal{0};
-std::atomic<int>    cropRightVal{0};
+std::atomic<int>    cropRightVal{23};
 
 std::mutex        solverMutex;
 WordleSolverState currentState;
 std::string       currentGuessStr;
 int               currentAttempt = 0;
+
+std::mutex configMutex;
+
+std::string getConfigPath() {
+    const char *home = std::getenv("HOME");
+    if (home && *home) {
+        return std::string(home) + "/.wordleConfig";
+    }
+    return ".wordleConfig";
+}
+
+void saveCalibrationConfig() {
+    std::lock_guard<std::mutex> lock(configMutex);
+
+    json cfg;
+    cfg["version"] = 1;
+    cfg["calibration"] = {
+        {"rotate", rotationDegVal.load()},
+        {"cropT", cropTopVal.load()},
+        {"cropB", cropBottomVal.load()},
+        {"cropL", cropLeftVal.load()},
+        {"cropR", cropRightVal.load()}
+    };
+
+    std::ofstream out(getConfigPath(), std::ios::trunc);
+    if (!out.is_open()) {
+        std::cerr << "[CONFIG] Failed to write ~/.wordleConfig" << std::endl;
+        return;
+    }
+    out << cfg.dump(2);
+}
+
+void loadCalibrationConfig() {
+    std::lock_guard<std::mutex> lock(configMutex);
+
+    std::ifstream in(getConfigPath());
+    if (!in.is_open()) {
+        std::cout << "[CONFIG] No ~/.wordleConfig found. Using defaults." << std::endl;
+        return;
+    }
+
+    try {
+        json cfg;
+        in >> cfg;
+        const json &calibration = cfg.contains("calibration") ? cfg["calibration"] : cfg;
+
+        const double rotate = calibration.value("rotate", rotationDegVal.load());
+        const int cropT = std::max(0, calibration.value("cropT", cropTopVal.load()));
+        const int cropB = std::max(0, calibration.value("cropB", cropBottomVal.load()));
+        const int cropL = std::max(0, calibration.value("cropL", cropLeftVal.load()));
+        const int cropR = std::max(0, calibration.value("cropR", cropRightVal.load()));
+
+        rotationDegVal.store(rotate);
+        cropTopVal.store(cropT);
+        cropBottomVal.store(cropB);
+        cropLeftVal.store(cropL);
+        cropRightVal.store(cropR);
+
+        std::cout << "[CONFIG] Loaded calibration from ~/.wordleConfig" << std::endl;
+    } catch (const std::exception &e) {
+        std::cerr << "[CONFIG] Failed to parse ~/.wordleConfig: " << e.what() << std::endl;
+    }
+}
 
 // ---------------------------------------------------------
 // THE UI HTML (Custom Delimiter "html" to prevent parser bugs)
@@ -44,43 +109,223 @@ const std::string DASHBOARD_HTML = R"html(
 <!DOCTYPE html>
 <html>
 <head>
+    <meta charset="UTF-8">
     <title>Pi Vision Engine</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: monospace; background: #121213; color: white; text-align: center; padding: 20px; }
-        .guess { font-size: 48px; font-weight: bold; text-transform: uppercase; letter-spacing: 10px; color: #538d4e; margin-top: 20px;}
-        .stats { color: #818384; margin-top: 10px; }
-        #cameraFeed { max-width: 640px; width: 100%; min-height: 240px; border: 3px solid #3a3a3c; border-radius: 10px; background: #000; display: block; margin: 0 auto;}
-        #diag { color: #b59f3b; margin-top: 10px; font-size: 12px;}
-        .btn { padding: 15px 30px; font-size: 18px; font-weight: bold; background: #538d4e; color: white; border: none; border-radius: 5px; cursor: pointer; margin-top: 20px; text-transform: uppercase; transition: 0.2s;}
-        .btn:hover { background: #43703e; }
-        .btn.active { background: #b59f3b; }
-        .adj-box { margin-top: 20px; background: #222; padding: 15px; border-radius: 10px; display: inline-block; text-align: left; }
-        .adj-box input { width: 70px; margin: 5px; background: #333; color: white; border: 1px solid #555; border-radius: 5px; padding: 5px; font-family: monospace; }
+        * { box-sizing: border-box; }
+        body {
+            font-family: 'Fira Code', monospace;
+            background: #090a0f;
+            background-image:
+                radial-gradient(circle at 15% 50%, rgba(0, 255, 136, 0.05), transparent 25%),
+                radial-gradient(circle at 85% 30%, rgba(0, 184, 255, 0.05), transparent 25%);
+            color: #d1d5db;
+            text-align: center;
+            padding: 20px;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 {
+            font-size: 2.5rem;
+            margin-bottom: 20px;
+            background: linear-gradient(90deg, #00ff88, #00b8ff);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 30px rgba(0, 255, 136, 0.2);
+            text-transform: uppercase;
+            letter-spacing: 4px;
+        }
+        .main-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            width: 100%;
+            max-width: 1400px;
+            background: rgba(15, 16, 21, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+            backdrop-filter: blur(10px);
+        }
+        .left-col, .right-col {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .header-section {
+            grid-column: 1 / -1;
+            text-align: center;
+        }
+        #cameraFeed {
+            width: 100%;
+            max-width: 720px;
+            height: auto;
+            object-fit: cover;
+            border: 2px solid rgba(0, 255, 136, 0.3);
+            border-radius: 12px;
+            background: transparent;
+            display: block;
+            margin: 0 auto;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.1);
+        }
+        #diag { color: #8892b0; margin-top: 15px; font-size: 13px; letter-spacing: 1px; }
+
+        .controls {
+            display: flex;
+            gap: 20px;
+            margin-top: 30px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .btn {
+            padding: 15px 30px;
+            font-size: 16px;
+            font-family: inherit;
+            font-weight: bold;
+            background: linear-gradient(145deg, #1a1c23, #111217);
+            color: #8892b0;
+            border: 1px solid #2a2d39;
+            border-radius: 8px;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+        }
+        .btn:hover {
+            border-color: #00ff88;
+            color: #00ff88;
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.2);
+            transform: translateY(-2px);
+        }
+        .btn.active {
+            background: linear-gradient(145deg, rgba(0, 255, 136, 0.1), rgba(0, 184, 255, 0.1));
+            border-color: #00ff88;
+            color: #00ff88;
+            box-shadow: 0 0 20px rgba(0, 255, 136, 0.2);
+        }
+
+        .adj-box {
+            margin-top: 30px;
+            background: rgba(20, 22, 28, 0.8);
+            padding: 25px;
+            border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.05);
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            text-align: right;
+            box-shadow: inset 0 0 20px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 600px;
+        }
+        .adj-header {
+            grid-column: 1 / -1;
+            text-align: center;
+            color: #00b8ff;
+            font-weight: bold;
+            margin-bottom: 5px;
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+        .adj-box label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            color: #a0aec0;
+            font-size: 14px;
+        }
+        .adj-box input {
+            width: 80px;
+            background: #0d0e12;
+            color: #00ff88;
+            border: 1px solid #2a2d39;
+            border-radius: 6px;
+            padding: 8px 12px;
+            font-family: inherit;
+            font-weight: bold;
+            text-align: center;
+            transition: border-color 0.3s;
+        }
+        .adj-box input:focus {
+            outline: none;
+            border-color: #00ff88;
+            box-shadow: 0 0 10px rgba(0, 255, 136, 0.2);
+        }
+
+        #status { margin-top: 30px; color: #00ff88; font-size: 1.1em; letter-spacing: 1px; }
+        .guess {
+            font-size: 64px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 15px;
+            color: #fff;
+            margin: 20px 0;
+            text-shadow: 0 0 20px rgba(0, 255, 136, 0.5), 0 0 40px rgba(0, 184, 255, 0.3);
+        }
+        .stats { color: #8892b0; margin-top: 10px; font-size: 18px; letter-spacing: 1px;}
+        
+        .result-box {
+            margin-top: 30px;
+            padding: 40px;
+            background: rgba(20, 22, 28, 0.8);
+            border-radius: 15px;
+            border: 1px solid rgba(0, 255, 136, 0.2);
+            box-shadow: inset 0 0 30px rgba(0, 255, 136, 0.05), 0 10px 30px rgba(0,0,0,0.5);
+            width: 100%;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex-grow: 1;
+        }
+
+        /* Custom scrollbar for inputs */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            opacity: 1;
+        }
     </style>
 </head>
 <body>
-    <h2>🤖 PI-ZERO VISION ENGINE 🤖</h2>
+    <div class="main-container">
+        <div class="header-section">
+            <h2>Wordle Solver</h2>
+        </div>
 
-    <img id="cameraFeed" alt="Awaiting Camera Feed..." />
-    <div id="diag">Camera Status: Waiting for connection...</div>
+        <div class="left-col">
+            <img id="cameraFeed" alt="Awaiting Camera Feed..." />
+            <div id="diag">Camera Status: Waiting for connection...</div>
 
-    <button id="scanBtn" class="btn" onclick="toggleScan()">Turn Scanner On</button>
-    <button id="alignBtn" class="btn active" onclick="toggleAlign()">Alignment Mode: ON</button>
+            <div class="controls">
+                <button id="scanBtn" class="btn" onclick="toggleScan()">Turn Scanner On</button>
+                <button id="alignBtn" class="btn active" onclick="toggleAlign()">Alignment Mode: ON</button>
+            </div>
+        </div>
 
-    <div style="display: block;">
-        <div class="adj-box">
-            <div style="text-align: center; color: #b59f3b; margin-bottom: 10px; font-weight: bold;">Camera Adjustments</div>
-            <label>Rotate (°):&nbsp;<input type="number" id="rotIn" value="0" step="1" oninput="sendAdjustments()" /></label><br/>
-            <label>Crop Top:&nbsp;&nbsp;&nbsp;<input type="number" id="cropTIn" value="0" step="10" oninput="sendAdjustments()" /></label>
-            <label>Crop Bottom: <input type="number" id="cropBIn" value="0" step="10" oninput="sendAdjustments()" /></label><br/>
-            <label>Crop Left:&nbsp;&nbsp;<input type="number" id="cropLIn" value="0" step="10" oninput="sendAdjustments()" /></label>
-            <label>Crop Right:&nbsp;&nbsp;<input type="number" id="cropRIn" value="0" step="10" oninput="sendAdjustments()" /></label>
+        <div class="right-col">
+            <div class="adj-box">
+                <div class="adj-header">Camera Calibration</div>
+                <label>Rotate (°): <input type="number" id="rotIn" value="0" step="1" oninput="sendAdjustments()" /></label>
+                <label>Crop Top: <input type="number" id="cropTIn" value="0" step="10" oninput="sendAdjustments()" /></label>
+                <label>Crop Bottom: <input type="number" id="cropBIn" value="0" step="10" oninput="sendAdjustments()" /></label>
+                <label>Crop Left: <input type="number" id="cropLIn" value="0" step="10" oninput="sendAdjustments()" /></label>
+                <label>Crop Right: <input type="number" id="cropRIn" value="23" step="10" oninput="sendAdjustments()" /></label>
+            </div>
+
+            <div class="result-box">
+                <div id="status">UI Booted.</div>
+                <div class="guess" id="guess">-----</div>
+                <div class="stats" id="stats">Remaining Words: ...</div>
+            </div>
         </div>
     </div>
-
-    <div id="status" style="margin-top: 20px; color: #538d4e;">UI Booted.</div>
-    <div class="guess" id="guess">-----</div>
-    <div class="stats" id="stats">Remaining Words: ...</div>
 
     <script>
         let dataWs = null;
@@ -146,7 +391,7 @@ const std::string DASHBOARD_HTML = R"html(
                 }
             };
             dataWs.onclose = () => {
-                document.getElementById('status').innerText = "❌ Data Disconnected. Retrying...";
+                document.getElementById('status').innerText = "Data Disconnected. Retrying...";
                 setTimeout(connectData, 1000);
             };
         }
@@ -164,7 +409,7 @@ const std::string DASHBOARD_HTML = R"html(
             };
 
             camWs.onclose = () => {
-                document.getElementById('diag').innerText = "❌ Camera Stream Dropped. Retrying...";
+                document.getElementById('diag').innerText = "Camera Stream Dropped. Retrying...";
                 setTimeout(connectCamera, 1000);
             };
         }
@@ -503,6 +748,8 @@ void visionLoop() {
 int main() {
     std::cout << "[SYSTEM] Initializing Wordle Solver Engine..." << std::endl;
 
+    loadCalibrationConfig();
+
     // Run the very first entropy pass to get the starting word
     currentState = WordleSolver::makeGuess();
     currentGuessStr = wordList[currentState.guessIndex];
@@ -513,7 +760,7 @@ int main() {
     uWS::App app;
     webApp = &app;
 
-    app.get("/", [](auto *res, auto *req) { res->writeHeader("Content-Type", "text/html")->end(DASHBOARD_HTML); })
+    app.get("/", [](auto *res, auto *req) { res->writeHeader("Content-Type", "text/html; charset=utf-8")->end(DASHBOARD_HTML); })
 
         .ws<PerSocketData>("/stream",
                            {.idleTimeout = 0,
@@ -559,6 +806,7 @@ int main() {
                                             cropBottomVal.store(payload.value("cropB", 0));
                                             cropLeftVal.store(payload.value("cropL", 0));
                                             cropRightVal.store(payload.value("cropR", 0));
+                                            saveCalibrationConfig();
                                         }
                                     } catch (...) {}
                                 },
