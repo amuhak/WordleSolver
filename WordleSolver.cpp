@@ -48,20 +48,19 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
 
     std::array<float, WORD_COUNT> entropy{};
 
-    // --- THE OPTIMIZED ENTROPY ENGINE ---
+// openmp auto parallelism
 #pragma omp parallel for schedule(dynamic)
     for (size_t g = 0; g < WORD_COUNT; ++g) {
-        // Tiny 486-byte allocation. Sits entirely in the ultra-fast L1 cache.
         uint16_t bucketCounts[243] = {0};
 
-        // Hardware Prefetcher Heaven: Moving forward through a contiguous row
+        // The row we are looking at
         const uint8_t* guessRow = &feedbackMatrix[g * WORD_COUNT];
 
         const size_t numWords = state.possibleWords.size();
         const uint16_t* words = state.possibleWords.data();
         size_t w = 0;
 
-        // 4-Way Loop Unroll: Break the dependency chain so the CPU issues 4 parallel memory fetches
+        // loop unroll helps memory throughput + pipelining
         for (; w + 3 < numWords; w += 4) {
             uint16_t a0 = words[w];
             uint16_t a1 = words[w + 1];
@@ -93,7 +92,6 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
         }
         entropy[g] = thisEntropy;
     }
-    // ------------------------------------
 
     size_t bestIndex      = 0;
     float  maxEntropy     = -1.0f;
