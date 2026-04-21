@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <nlohmann/json.hpp>
 #include <opencv2/opencv.hpp>
@@ -14,6 +15,7 @@
 #include <uwebsockets/App.h>
 #include <vector>
 
+#include "BleDongleClient.h"
 #include "WordListLoader.h"
 #include "WordleSolver.h"
 #include "Website.h"
@@ -28,6 +30,7 @@ uWS::App  *webApp = nullptr;
 // Thread-safe flags and solver memory
 std::atomic<bool> isScanning{false};
 std::atomic<bool> isAlignmentMode{true};
+std::atomic<int64_t> nextAutoScanAtMs{0};
 
 std::atomic<double> rotationDegVal{0.0};
 std::atomic<int>    cropTopVal{0};
@@ -39,8 +42,35 @@ std::mutex        solverMutex;
 WordleSolverState currentState;
 std::string       currentGuessStr;
 int               currentAttempt = 0;
+std::unique_ptr<BleDongleClient> bleDongleClient;
 
 std::mutex configMutex;
+
+int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+void scheduleNextAutoScan(int delayMs = 5000) {
+    nextAutoScanAtMs.store(nowMs() + delayMs);
+}
+
+void clearAutoScanSchedule() {
+    nextAutoScanAtMs.store(0);
+}
+
+void publishStatusUpdate(const std::string &statusMessage) {
+    if (!webLoop || !webApp) {
+        return;
+    }
+
+    json payload;
+    payload["status"] = statusMessage;
+    webLoop->defer([message = payload.dump()]() {
+        webApp->publish("data_stream", message, uWS::OpCode::TEXT);
+    });
+}
 
 void resetSolverState(const char *statusMessage = "Guess state reset. Awaiting Camera Scan...", bool publishUpdate = true) {
     {
@@ -50,6 +80,11 @@ void resetSolverState(const char *statusMessage = "Guess state reset. Awaiting C
         currentAttempt = 0;
     }
     isScanning.store(false);
+
+    if (bleDongleClient) {
+        bleDongleClient->enqueueGuess(currentGuessStr);
+    }
+    scheduleNextAutoScan();
 
     if (!publishUpdate || !webLoop || !webApp) {
         return;
@@ -174,6 +209,12 @@ void visionLoop() {
         }
         if (frame.empty())
             continue;
+
+        const int64_t autoScanDeadline = nextAutoScanAtMs.load();
+        if (autoScanDeadline > 0 && nowMs() >= autoScanDeadline) {
+            isScanning.store(true);
+            clearAutoScanSchedule();
+        }
 
         // --- 0. APPLY ADJUSTMENTS (ROTATION AND CROPPING) ---
         double angle = rotationDegVal.load();
@@ -358,6 +399,7 @@ void visionLoop() {
             if (isScanning.exchange(false)) {
                 if (currentAttempt >= 6) {
                     std::cout << "[WARN] Game Over! Max attempts reached." << std::endl;
+                    clearAutoScanSchedule();
                 } else if (currentAttempt >= validRows.size()) {
                     std::cout << "[WARN] Cannot scan. Expected row " << currentAttempt << " not found!" << std::endl;
                     if (webLoop && webApp) {
@@ -368,6 +410,7 @@ void visionLoop() {
                             webApp->publish("data_stream", payload, uWS::OpCode::TEXT);
                         });
                     }
+                    scheduleNextAutoScan();
                 } else {
                     std::cout << "[VISION] Analyzing Sqaure Pixels for Row " << currentAttempt << "..." << std::endl;
 
@@ -412,10 +455,12 @@ void visionLoop() {
 
                     // --- API INTEGRATION ---
                     json updatePayload;
+                    std::string nextGuessForBle;
                     {
                         std::lock_guard<std::mutex> lock(solverMutex);
                         currentState = WordleSolver::makeGuess(currentState, feedbackCode);
                         currentGuessStr = wordList[currentState.guessIndex];
+                        nextGuessForBle = currentGuessStr;
 
                         updatePayload["status"] = "Scan Complete! Next guess: " + currentGuessStr;
                         updatePayload["guess"] = currentGuessStr;
@@ -425,6 +470,16 @@ void visionLoop() {
                             updatePayload["status"] = "WINNER! Board Solved.";
                             currentAttempt = 0; // Reset for a new game
                         }
+                    }
+
+                    if (bleDongleClient) {
+                        bleDongleClient->enqueueGuess(nextGuessForBle);
+                    }
+
+                    if (resultState == "GGGGG") {
+                        clearAutoScanSchedule();
+                    } else {
+                        scheduleNextAutoScan();
                     }
 
                     if (webLoop && webApp) {
@@ -457,6 +512,11 @@ int main() {
     std::cout << "[SYSTEM] Initializing Wordle Solver Engine..." << std::endl;
 
     loadCalibrationConfig();
+
+    bleDongleClient = std::make_unique<BleDongleClient>([](const std::string &warning) {
+        publishStatusUpdate(warning);
+    });
+    bleDongleClient->start();
 
     // Run the very first entropy pass to get the starting word.
     resetSolverState("Awaiting Camera Scan...", false);
@@ -502,6 +562,7 @@ int main() {
                                         auto payload = json::parse(message);
                                         if (payload.value("command", "") == "toggle_scan") {
                                             isScanning.store(true);
+                                            clearAutoScanSchedule();
                                             std::cout << "[SYSTEM] Scanner Requested." << std::endl;
                                         } else if (payload.value("command", "") == "toggle_align") {
                                             isAlignmentMode.store(!isAlignmentMode.load());
@@ -549,6 +610,10 @@ int main() {
                     }
                 })
         .run();
+
+    if (bleDongleClient) {
+        bleDongleClient->stop();
+    }
 
     return 0;
 }
