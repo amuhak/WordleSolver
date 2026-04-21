@@ -36,9 +36,27 @@ USBHIDKeyboard Keyboard;
 NimBLEServer* pServer;
 NimBLECharacteristic* pKeyCharacteristic;
 
+bool isPaired = false;
+
 /** * Callback class to handle incoming BLE data
  */
-class MyCallbacks : public NimBLECharacteristicCallbacks {
+class MyServerCallbacks : public NimBLEServerCallbacks {
+  void onConnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo) override {
+    Serial.println("Client connected");
+    isPaired = true;
+
+  };
+
+  void onDisconnect(NimBLEServer* pServer, NimBLEConnInfo& connInfo, int reason) override {
+    Serial.println("Client disconnected. Restarting advertising...");
+    isPaired = false;
+    
+    // This is the critical line:
+    NimBLEDevice::startAdvertising();
+  }
+};
+
+class WordleDongleServiceCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* pCharacteristic, NimBLEConnInfo& connInfo) override {
     std::string value = pCharacteristic->getValue();
 
@@ -65,6 +83,7 @@ void setup() {
 
   // 3. Create BLE Server
   pServer = NimBLEDevice::createServer();
+  pServer->setCallbacks(new MyServerCallbacks());
 
   // 4. Create Service (UUID: "ABCD")
   NimBLEService* pService = pServer->createService("ABCD");
@@ -76,7 +95,7 @@ void setup() {
     NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_NR);
 
   // 6. Assign the callback to handle the typing logic
-  pKeyCharacteristic->setCallbacks(new MyCallbacks());
+  pKeyCharacteristic->setCallbacks(new WordleDongleServiceCallbacks());
 
   // 7. Start the service and advertising
   pService->start();
@@ -85,10 +104,31 @@ void setup() {
   pAdvertising->addServiceUUID(pService->getUUID());
   pAdvertising->start();
 
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, HIGH);
+  
   Serial.println("Bridge Ready. Connect via BLE and write to Char 1234.");
 }
 
 void loop() {
   // Nothing needed here; the work happens in the onWrite callback
-  delay(10);
+  delay(1);
+
+  // Making the LED blink when unpaired
+  static uint32_t lastBlinkTime = 0;
+  static bool ledState = HIGH;
+  uint32_t currentMillis = millis();
+
+  if (isPaired) {
+    // Solid ON when connected
+    digitalWrite(LED_BUILTIN, HIGH);
+  } else {
+    // Blink every second when advertising
+    if (currentMillis - lastBlinkTime > 1000) {
+      ledState = !ledState;
+      lastBlinkTime = currentMillis;
+      digitalWrite(LED_BUILTIN, ledState);
+    }
+  }
+
 }
