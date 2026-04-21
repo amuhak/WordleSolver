@@ -42,6 +42,32 @@ int               currentAttempt = 0;
 
 std::mutex configMutex;
 
+void resetSolverState(const char *statusMessage = "Guess state reset. Awaiting Camera Scan...", bool publishUpdate = true) {
+    {
+        std::lock_guard<std::mutex> lock(solverMutex);
+        currentState = WordleSolver::makeGuess();
+        currentGuessStr = wordList[currentState.guessIndex];
+        currentAttempt = 0;
+    }
+    isScanning.store(false);
+
+    if (!publishUpdate || !webLoop || !webApp) {
+        return;
+    }
+
+    json updatePayload;
+    updatePayload["status"] = statusMessage;
+    {
+        std::lock_guard<std::mutex> lock(solverMutex);
+        updatePayload["guess"] = currentGuessStr;
+        updatePayload["remaining"] = currentState.possibleWords.size();
+    }
+
+    webLoop->defer([payload = updatePayload.dump()]() {
+        webApp->publish("data_stream", payload, uWS::OpCode::TEXT);
+    });
+}
+
 std::string getConfigPath() {
     const char *home = std::getenv("HOME");
     if (home && *home) {
@@ -432,9 +458,8 @@ int main() {
 
     loadCalibrationConfig();
 
-    // Run the very first entropy pass to get the starting word
-    currentState = WordleSolver::makeGuess();
-    currentGuessStr = wordList[currentState.guessIndex];
+    // Run the very first entropy pass to get the starting word.
+    resetSolverState("Awaiting Camera Scan...", false);
 
     std::thread cameraThread(visionLoop);
     cameraThread.detach();
@@ -489,6 +514,9 @@ int main() {
                                             cropLeftVal.store(payload.value("cropL", 0));
                                             cropRightVal.store(payload.value("cropR", 0));
                                             saveCalibrationConfig();
+                                        } else if (payload.value("command", "") == "reset_state") {
+                                            std::cout << "[SYSTEM] Reset guess state requested." << std::endl;
+                                            resetSolverState();
                                         }
                                     } catch (...) {}
                                 },

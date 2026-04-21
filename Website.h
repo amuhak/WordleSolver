@@ -208,6 +208,7 @@ const std::string DASHBOARD_HTML = R"html(
             <div class="controls">
                 <button id="scanBtn" class="btn" onclick="toggleScan()">Turn Scanner On</button>
                 <button id="alignBtn" class="btn active" onclick="toggleAlign()">Alignment Mode: ON</button>
+                <button id="resetBtn" class="btn" onclick="resetGuessState()">Reset Guess State</button>
             </div>
         </div>
 
@@ -267,6 +268,17 @@ const std::string DASHBOARD_HTML = R"html(
                 const btn = document.getElementById('scanBtn');
                 btn.innerText = isScanning ? "Turn Scanner Off" : "Turn Scanner On";
                 btn.className = isScanning ? "btn active" : "btn";
+            }
+        }
+
+        function resetGuessState() {
+            if(dataWs && dataWs.readyState === WebSocket.OPEN) {
+                dataWs.send(JSON.stringify({command: "reset_state"}));
+
+                isScanning = false;
+                const scanBtn = document.getElementById('scanBtn');
+                scanBtn.innerText = "Turn Scanner On";
+                scanBtn.className = "btn";
             }
         }
 
