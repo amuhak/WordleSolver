@@ -25,3 +25,5 @@ if(PORT STREQUAL "glib")
     set(ENV{LDFLAGS} "-Wl,-rpath-link,${CURRENT_INSTALLED_DIR}/lib -Wl,-rpath-link,${CURRENT_INSTALLED_DIR}/debug/lib $ENV{LDFLAGS}")
     set(VCPKG_LINKER_FLAGS "-Wl,-rpath-link,${CURRENT_INSTALLED_DIR}/lib -Wl,-rpath-link,${CURRENT_INSTALLED_DIR}/debug/lib")
 endif()
+
+list(APPEND VCPKG_CMAKE_CONFIGURE_OPTIONS "-DDBUS_SESSION_SOCKET_DIR=/tmp")
