@@ -4,6 +4,7 @@
 #include "USBHIDKeyboard.h"
 
 // Made by Arshad Mamarathar and Amulya Jain
+// We use the libraries above
 
 /* 
   WordleDongle Firmware
