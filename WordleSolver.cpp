@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <csignal>
+#include <iostream>
 #include <limits>
 #include <numeric>
 
@@ -31,7 +33,9 @@ WordleSolverState WordleSolver::makeGuess(std::optional<WordleSolverState> state
     }
 
     if (state.possibleWords.empty()) {
-        throw std::runtime_error("No possible words left to guess.");
+        std::cerr << "[ERROR] No possible words left to guess. Triggering graceful shutdown..." << std::endl;
+        std::raise(SIGINT);
+        return state;
     }
 
     auto &lastGuessIndex = state.guessIndex;

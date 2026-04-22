@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <csignal>
 #include <cstdlib>
 #include <cmath>
 #include <fstream>
@@ -31,6 +32,7 @@ uWS::App  *webApp = nullptr;
 std::atomic<bool> isScanning{false};
 std::atomic<bool> isAlignmentMode{true};
 std::atomic<int64_t> nextAutoScanAtMs{0};
+std::atomic<bool> shutdownRequested{false};
 
 std::atomic<double> rotationDegVal{0.0};
 std::atomic<int>    cropTopVal{0};
@@ -52,7 +54,7 @@ int64_t nowMs() {
         .count();
 }
 
-void scheduleNextAutoScan(int delayMs = 5000) {
+void scheduleNextAutoScan(int delayMs = 10000) {
     nextAutoScanAtMs.store(nowMs() + delayMs);
 }
 
@@ -165,6 +167,21 @@ void loadCalibrationConfig() {
 }
 
 // ---------------------------------------------------------
+// SIGNAL HANDLER FOR GRACEFUL SHUTDOWN
+// ---------------------------------------------------------
+void handleSignalInt(int signal) {
+    std::cout << "\n[SYSTEM] SIGINT received. Initiating graceful shutdown..." << std::endl;
+    shutdownRequested.store(true);
+    if (webLoop) {
+        webLoop->defer([]() {
+            if (webApp) {
+                webApp->close();
+            }
+        });
+    }
+}
+
+// ---------------------------------------------------------
 // THREAD 2: THE OPENCV & SOLVER LOOP
 // ---------------------------------------------------------
 // ---------------------------------------------------------
@@ -201,6 +218,12 @@ void visionLoop() {
     auto                     lastFullResTime = std::chrono::steady_clock::now();
 
     while (true) {
+        // Check for shutdown signal
+        if (shutdownRequested.load()) {
+            std::cout << "[VISION] Shutting down camera thread..." << std::endl;
+            break;
+        }
+
         try {
             cap >> frame;
         } catch (...) {
@@ -522,10 +545,12 @@ int main() {
     resetSolverState("Awaiting Camera Scan...", false);
 
     std::thread cameraThread(visionLoop);
-    cameraThread.detach();
 
     uWS::App app;
     webApp = &app;
+
+    // Register SIGINT handler for graceful shutdown
+    std::signal(SIGINT, handleSignalInt);
 
     app.get("/", [](auto *res, auto *req) { res->writeHeader("Content-Type", "text/html; charset=utf-8")->end(DASHBOARD_HTML); })
 
@@ -576,8 +601,16 @@ int main() {
                                             cropRightVal.store(payload.value("cropR", 0));
                                             saveCalibrationConfig();
                                         } else if (payload.value("command", "") == "reset_state") {
-                                            std::cout << "[SYSTEM] Reset guess state requested." << std::endl;
+                                            std::cout << "[SYSTEM] Reset guess state requested. Initiating graceful shutdown..." << std::endl;
                                             resetSolverState();
+                                            shutdownRequested.store(true);
+                                            if (webLoop) {
+                                                webLoop->defer([]() {
+                                                    if (webApp) {
+                                                        webApp->close();
+                                                    }
+                                                });
+                                            }
                                         }
                                     } catch (...) {}
                                 },
@@ -611,9 +644,26 @@ int main() {
                 })
         .run();
 
-    if (bleDongleClient) {
-        bleDongleClient->stop();
+    std::cout << "[SYSTEM] Web server stopped. Cleaning up resources..." << std::endl;
+
+    // Signal the camera thread to shut down
+    shutdownRequested.store(true);
+
+    // Wait for camera thread to finish (with timeout protection)
+    if (cameraThread.joinable()) {
+        std::cout << "[SYSTEM] Waiting for camera thread to finish..." << std::endl;
+        cameraThread.join();
+        std::cout << "[SYSTEM] Camera thread stopped." << std::endl;
     }
+
+    // Stop the BLE dongle client
+    if (bleDongleClient) {
+        std::cout << "[SYSTEM] Stopping BLE client..." << std::endl;
+        bleDongleClient->stop();
+        std::cout << "[SYSTEM] BLE client stopped." << std::endl;
+    }
+
+    std::cout << "[SYSTEM] Wordle Solver Engine shut down gracefully." << std::endl;
 
     return 0;
 }

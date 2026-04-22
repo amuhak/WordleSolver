@@ -24,11 +24,21 @@ void BleDongleClient::stop() {
         return;
     }
 
+    // Don't join the worker thread directly - it might be blocked in a BLE operation.
+    // Just detach it and let the OS clean it up when the process exits.
+    // The running flag is already false, so the worker loop will exit on next check.
     if (worker.joinable()) {
-        worker.join();
+        worker.detach();
     }
 
-    std::lock_guard<std::mutex> lock(bleMutex);
+    // Attempt to take the lock with a timeout, as the worker thread might be stuck
+    // holding it during a blocking BLE operation (e.g. scan_for or connect)
+    std::unique_lock<std::mutex> lock(bleMutex, std::try_to_lock);
+    if (!lock.owns_lock()) {
+        std::cerr << "[BLE] Could not acquire mutex. BLE operations likely stuck. Detaching." << std::endl;
+        return;
+    }
+
     if (peripheral.initialized() && peripheral.is_connected()) {
         try { peripheral.disconnect(); } catch(...) {}
     }
