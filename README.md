@@ -10,3 +10,8 @@ From researching online (3b1b vid). I have found out that idea is:
 - Guess this word with the most bits of information
 - Filter out world list f based on the feedback
 - repeat
+
+
+# Circuit Diagram:
+
+![Circuit](readme-images/WordleSolverCD.png)
