@@ -3,6 +3,7 @@
 #include "USB.h"
 #include "USBHIDKeyboard.h"
 
+// Made by Arshad Mamarathar and Amulya Jain
 
 /* 
   WordleDongle Firmware
@@ -74,12 +75,20 @@ class WordleDongleServiceCallbacks : public NimBLECharacteristicCallbacks {
 void setup() {
   Serial.begin(115200);
 
+  delay(3000);
+
   // 1. Initialize USB HID
   Keyboard.begin();
   USB.begin();
 
   // 2. Initialize NimBLE
   NimBLEDevice::init("WordleDongle");
+  // Print BLE MAC for debugging
+  NimBLEAddress macAddress = NimBLEDevice::getAddress();
+  Serial.print("BLE MAC Address: ");
+  Serial.println(macAddress.toString().c_str());
+  // MAX Output Power
+  NimBLEDevice::setPower(9);
 
   // 3. Create BLE Server
   pServer = NimBLEDevice::createServer();
@@ -130,5 +139,4 @@ void loop() {
       digitalWrite(LED_BUILTIN, ledState);
     }
   }
-
 }
