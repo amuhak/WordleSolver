@@ -37,7 +37,7 @@ wordle guess. This also hosts a webserver for a dashboard and persistent setting
 ## Problems Encountered:
 - The CV is very sensitive to reflections and other "impurities" in the image, which makes visual recognition more challenging. This is why we demo on a laptop with a matte screen.
 - Setting up an IDE to crosscompile for the Pi Zero 2 W and send over all relevant DLLs on compile.
-- The Raspberry Pi APIs for the camera had changed over time (legacy V4L2 to modern libcamera), so a translation layer had to be introduced to used the camera in our program. Even so, the camera is not very reliable when starting the application. We mitigate this by creating a camera boot watchdog that sending a SIGTERM to the solver on failure, then having systemd auto-restart the solver.
+- The Raspberry Pi APIs for the camera had changed over time (legacy V4L2 to modern libcamera), so a translation layer had to be introduced to used the camera in our program. Even so, the camera is not very reliable when starting the application. We mitigate this by creating a camera boot watchdog that sends a SIGTERM to the solver on failure, then auto-restarting the solver.
 - Our ESP32-S3 dongle does not have any antenna attachment points so the BLE signal integrity is much weaker and sometimes needs more time for the Solver to connect to it. We somewhat mitigated this by maxing out the BLE radio power on the board, with the tradeoff of increased power usage.
 - We tried using a [nRF52840-Dongle](https://www.nordicsemi.com/Products/Development-hardware/nRF52840-Dongle) for its form factor. Unfortunately it was not supported by Arduino IDE, nor Platform IO, and requires the Nordic SDK and Zephyr RTOS to program in.
 
