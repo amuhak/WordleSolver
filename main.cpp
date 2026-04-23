@@ -601,8 +601,7 @@ int main() {
                                             cropRightVal.store(payload.value("cropR", 0));
                                             saveCalibrationConfig();
                                         } else if (payload.value("command", "") == "reset_state") {
-                                            std::cout << "[SYSTEM] Reset guess state requested. Initiating graceful shutdown..." << std::endl;
-                                            resetSolverState();
+                                            std::cout << "[SYSTEM] Reset requested. Initiating graceful shutdown..." << std::endl;
                                             shutdownRequested.store(true);
                                             if (webLoop) {
                                                 webLoop->defer([]() {
