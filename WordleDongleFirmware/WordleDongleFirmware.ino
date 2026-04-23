@@ -3,8 +3,7 @@
 #include "USB.h"
 #include "USBHIDKeyboard.h"
 
-// Made by Arshad Mamarathar and Amulya Jain
-// We use the libraries above
+// Made by Arshad Mamarathar on 4/17/2026
 
 /* 
   WordleDongle Firmware
@@ -124,7 +123,7 @@ void loop() {
   // Nothing needed here; the work happens in the onWrite callback
   delay(1);
 
-  // Making the LED blink when unpaired
+  // Making the LED blink when unpaired, solid when it is.
   static uint32_t lastBlinkTime = 0;
   static bool ledState = HIGH;
   uint32_t currentMillis = millis();
